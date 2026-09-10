@@ -70,6 +70,7 @@
     }
     .group-title .dot.pickup { background: #34a853; }
     .group-title .dot.dropoff { background: #ea4335; }
+    .group-title .dot.agent { background: #8b5cf6; }
 
     .btn-add {
       background: #e8f0fe; color: #1a73e8; border: none;
@@ -77,6 +78,10 @@
       font-size: 12px; font-weight: 600; cursor: pointer;
     }
     .btn-add:hover { background: #d2e3fc; }
+    .btn-add.agent {
+      background: #f3e8ff; color: #7c3aed;
+    }
+    .btn-add.agent:hover { background: #e9d5ff; }
 
     .field-item {
       display: flex; align-items: center; gap: 8px;
@@ -114,6 +119,7 @@
     }
     .field-item.pickup .field-index { background: #e6f4ea; color: #188038; }
     .field-item.dropoff .field-index { background: #fce8e6; color: #c5221f; }
+    .field-item.agent .field-index { background: #f3e8ff; color: #7c3aed; }
 
     .field-item input[type="text"] {
       flex: 1;
@@ -170,6 +176,32 @@
     .distance-info.error {
       background: #fef2f2; border-color: #fecaca; color: #991b1b;
     }
+
+    /* Agent field khusus: dropdown + item */
+    .agent-field-wrap {
+      flex: 1; position: relative; min-width: 0;
+    }
+    .agent-field-wrap input[type="text"] {
+      width: 100%;
+      border: none; outline: none;
+      font-size: 14px; color: #0f172a;
+      background: transparent;
+      padding: 6px 0;
+    }
+    .agent-field-wrap input[type="text"]::placeholder { color: #9aa0a6; }
+    .agent-dropdown-list {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0; right: 0;
+      max-height: 220px; overflow-y: auto;
+      background: white;
+      border: 1px solid #e6eef6;
+      border-radius: 10px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+      display: none;
+      z-index: 1000;
+    }
+    .agent-dropdown-list.show { display: block; }
   </style>
 </head>
 <body>
@@ -187,7 +219,8 @@
       • <strong>Drag ikon ☰</strong> untuk mengatur urutan<br>
       • <strong>1 titik</strong> → tampil <code>📍Jemput : Monas</code><br>
       • <strong>≥ 2 titik</strong> → tampil list bernomor<br>
-      • 🚗 Klik <strong>Hitung Ongkir</strong> untuk auto-isi biaya dari jarak
+      • 🚗 Klik <strong>Hitung Ongkir</strong> untuk auto-isi biaya dari jarak<br>
+      • 🧑‍💼 <strong>Agent juga bisa multi</strong> — klik + Tambah di samping field agent
     </div>
 
     <form id="orderForm">
@@ -240,14 +273,17 @@
       </button>
       <div class="distance-info" id="distanceInfo"></div>
 
-      <label>Agent (Data mirroring dari Google Sheet)</label>
-      <div class="dropdown-wrapper" id="agentDropdown">
-        <input type="text" class="dropdown-input" id="agentInput" placeholder="Ketik atau pilih agent..." autocomplete="off" required>
-        <input type="hidden" name="agent" id="agentHidden">
-        <div class="dropdown-list" id="dropdownList">
-          <div class="no-results"><span class="loading-spinner"></span> Mirroring data dari sheet...</div>
+      <!-- 🧑‍💼 AGENT (MULTI) -->
+      <label>🧑‍💼 Agent (Data mirroring dari Google Sheet)</label>
+      <div class="route-group">
+        <div class="group-header">
+          <div class="group-title"><span class="dot agent"></span> Agent</div>
+          <button type="button" class="btn-add agent" onclick="addAgentField()">+ Tambah</button>
         </div>
+        <div class="fields-list" id="agentList"></div>
+        <div class="hint-drag">⬍ Drag untuk urutkan</div>
       </div>
+      <small class="map-hint">Ketik atau pilih dari daftar agent. Bisa tambah lebih dari 1 agent.</small>
 
       <label>Admin (Internal - tidak muncul di template)</label>
       <input name="admin" placeholder="Nama admin (hanya untuk internal)" id="adminField">
@@ -271,16 +307,11 @@
    KONFIGURASI ONGKIR
    ========================================================= */
 const ONGKIR_CONFIG = {
-  baseKm: 5,           // 1-5 km flat
-  basePrice: 10000,    // Rp 10.000
-  pricePerKm: 2000,    // Rp 2.000 per km lebih
+  baseKm: 5,
+  basePrice: 10000,
+  pricePerKm: 2000,
 };
 
-/**
- * Bulatkan KM lebih sesuai aturan:
- *   < 0.5  → ke .5   (5.3 → 5.5, artinya lebih = 0.5)
- *   >= 0.5 → ke atas (5.6 → 6,   artinya lebih = 1.0)
- */
 function roundKmOver(km) {
   const whole = Math.floor(km);
   const dec = km - whole;
@@ -332,16 +363,19 @@ async function mirrorAgentsFromSheet() {
     } else {
       throw new Error("Tidak ada data");
     }
-    if (agentInputEl) showDropdown(agentInputEl.value);
+    // Refresh semua dropdown agent yang sedang kebuka
+    document.querySelectorAll('.agent-dropdown-list.show').forEach(listEl => {
+      const input = listEl.parentElement.querySelector('input[type="text"]');
+      if (input) renderAgentDropdown(input, listEl);
+    });
   } catch (error) {
     console.error("❌ Gagal mirroring:", error);
     agentList = ["Agung", "Agus", "Aryo", "Awa", "Bagus", "Diar", "Lutfi Majid", "Malek", "Mbak Yuni", "Nia", "Panji", "Restu", "Akhmad Rifki", "Yosi", "Yusuf", "Ilham", "Barkah", "Mukhlis", "Kharisma", "Ardi", "Acil", "Defita", "Fajar", "Ichsan", "Reno Chandra", "Putri Utami", "Arif Ahmadi", "Hana", "Indah Rahayu", "Andang Setyo", "Bomar Kalis", "Aji Riskiyanto", "Lis"];
-    showDropdown(agentInputEl.value);
   }
 }
 
 /* =========================================================
-   MULTI-TITIK
+   MULTI-TITIK (PICKUP / DROPOFF)
    ========================================================= */
 let fieldCounter = 0;
 const placeAutocompleteInstances = new WeakMap();
@@ -439,13 +473,138 @@ function addField(type, presetValue = '') {
   if (!presetValue) setTimeout(() => input.focus(), 50);
 }
 
+/* =========================================================
+   AGENT FIELD (MULTI + DROPDOWN)
+   ========================================================= */
+let agentFieldCounter = 0;
+
+function addAgentField(presetValue = '') {
+  const listEl = document.getElementById('agentList');
+  const id = 'agent-field-' + (++agentFieldCounter);
+
+  const item = document.createElement('div');
+  item.className = 'field-item agent';
+  item.id = id;
+  item.draggable = true;
+  item.dataset.type = 'agent';
+
+  item.innerHTML = `
+    <span class="drag-handle" title="Drag untuk urutkan">☰</span>
+    <span class="field-index">1</span>
+    <div class="agent-field-wrap">
+      <input type="text" autocomplete="off" placeholder="Ketik atau pilih agent..."
+        value="${escapeAttr(presetValue)}">
+      <div class="agent-dropdown-list"></div>
+    </div>
+    <button type="button" class="btn-remove" title="Hapus">✕</button>
+  `;
+
+  const input = item.querySelector('input');
+  const dropdown = item.querySelector('.agent-dropdown-list');
+
+  // Events autocomplete
+  input.addEventListener('focus', () => {
+    if (agentList.length) renderAgentDropdown(input, dropdown);
+  });
+  input.addEventListener('input', () => {
+    if (agentList.length) renderAgentDropdown(input, dropdown);
+  });
+  input.addEventListener('blur', () => {
+    setTimeout(() => dropdown.classList.remove('show'), 150);
+  });
+  input.addEventListener('keydown', (e) => handleAgentKeyNav(e, input, dropdown));
+
+  // Klik item dropdown
+  dropdown.addEventListener('mousedown', (e) => {
+    const itemEl = e.target.closest('.agent-dd-item');
+    if (itemEl) {
+      e.preventDefault();
+      input.value = itemEl.dataset.value;
+      dropdown.classList.remove('show');
+    }
+  });
+
+  // Hapus
+  item.querySelector('.btn-remove').addEventListener('click', (e) => {
+    e.stopPropagation();
+    // Minimal harus ada 1 agent field
+    if (listEl.children.length <= 1) {
+      alert('Minimal harus ada 1 field agent.');
+      return;
+    }
+    item.remove();
+    renumberFields('agent');
+  });
+
+  attachDragEvents(item, 'agent');
+  listEl.appendChild(item);
+  renumberFields('agent');
+
+  if (!presetValue) setTimeout(() => input.focus(), 50);
+}
+
+function renderAgentDropdown(input, dropdown) {
+  const q = input.value.trim().toLowerCase();
+  const filtered = q
+    ? agentList.filter(a => a.toLowerCase().includes(q))
+    : agentList;
+
+  if (filtered.length === 0) {
+    dropdown.innerHTML = '<div class="no-results">❌ Agent tidak ditemukan</div>';
+  } else {
+    dropdown.innerHTML = filtered.slice(0, 30).map(a =>
+      `<div class="dropdown-item agent-dd-item" data-value="${escapeHtml(a)}">${escapeHtml(a)}</div>`
+    ).join('');
+  }
+  dropdown.classList.add('show');
+  input._agentMatches = filtered;
+  input._agentActiveIndex = -1;
+}
+
+function handleAgentKeyNav(e, input, dropdown) {
+  const items = dropdown.querySelectorAll('.agent-dd-item');
+  if (!items.length || !dropdown.classList.contains('show')) return;
+
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    input._agentActiveIndex = Math.min((input._agentActiveIndex ?? -1) + 1, items.length - 1);
+    updateAgentActive(items, input._agentActiveIndex);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    input._agentActiveIndex = Math.max((input._agentActiveIndex ?? 0) - 1, 0);
+    updateAgentActive(items, input._agentActiveIndex);
+  } else if (e.key === 'Enter') {
+    if (input._agentActiveIndex >= 0 && items[input._agentActiveIndex]) {
+      e.preventDefault();
+      input.value = items[input._agentActiveIndex].dataset.value;
+      dropdown.classList.remove('show');
+    }
+  } else if (e.key === 'Escape') {
+    dropdown.classList.remove('show');
+  }
+}
+
+function updateAgentActive(items, idx) {
+  items.forEach((el, i) => el.classList.toggle('active', i === idx));
+}
+
+/* =========================================================
+   COMMON: RENUMBER + DRAG & DROP
+   ========================================================= */
 function escapeAttr(str) {
   if (!str) return '';
   return str.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 }
 
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m] || m));
+}
+
 function renumberFields(type) {
-  const listEl = document.getElementById(type + 'List');
+  const listId = type === 'agent' ? 'agentList' : (type + 'List');
+  const listEl = document.getElementById(listId);
+  if (!listEl) return;
   Array.from(listEl.children).forEach((item, i) => {
     item.querySelector('.field-index').textContent = i + 1;
   });
@@ -474,7 +633,7 @@ function attachDragEvents(item, type) {
     if (!dragging || dragging === item) return;
     if (dragging.dataset.type !== type) return;
 
-    const listEl = document.getElementById(type + 'List');
+    const listEl = item.parentElement;
     const items = Array.from(listEl.children);
     const dragIndex = items.indexOf(dragging);
     const targetIndex = items.indexOf(item);
@@ -493,6 +652,9 @@ function attachDragEvents(item, type) {
   item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
 }
 
+/* =========================================================
+   COLLECT POINTS & BUILD STRING
+   ========================================================= */
 function collectPoints(type) {
   const listEl = document.getElementById(type + 'List');
   const result = [];
@@ -510,10 +672,6 @@ function collectPoints(type) {
   return result;
 }
 
-/**
- * Ambil titik dengan koordinat (lat/lng) — dipakai untuk Distance Matrix.
- * Hanya titik yang dipilih dari Google Places yang punya koordinat.
- */
 function collectPointsWithCoords(type) {
   const listEl = document.getElementById(type + 'List');
   const result = [];
@@ -539,17 +697,23 @@ function buildSectionString(type) {
   return label + '\n' + points.map((val, i) => `${i + 1}. ${val}`).join('\n');
 }
 
+/**
+ * Kumpulkan semua agent dari field multi-agent.
+ * Return array nama agent (tanpa duplikat, urut sesuai field).
+ */
+function collectAgents() {
+  const listEl = document.getElementById('agentList');
+  const result = [];
+  Array.from(listEl.children).forEach(item => {
+    const input = item.querySelector('input[type="text"]');
+    const val = input.value.trim();
+    if (val) result.push(val);
+  });
+  return result;
+}
+
 /* =========================================================
    🚗 HITUNG ONGKIR — DISTANCE MATRIX API
-   =========================================================
-   Route:
-     [semua pickup] → [semua dropoff]
-   Contoh:
-     1 pickup, 1 dropoff   → 1 leg: pickup → dropoff
-     2 pickup, 1 dropoff   → 2 leg: p1→p2, p2→d1
-     1 pickup, 2 dropoff   → 2 leg: p1→d1, d1→d2
-     2 pickup, 2 dropoff   → 3 leg: p1→p2, p2→d1, d1→d2
-   Total jarak = jumlah semua leg.
    ========================================================= */
 async function hitungOngkir() {
   const btn = document.getElementById('btnHitungOngkir');
@@ -558,7 +722,6 @@ async function hitungOngkir() {
   const pickups = collectPointsWithCoords('pickup');
   const dropoffs = collectPointsWithCoords('dropoff');
 
-  // Validasi: setiap titik yang diisi harus dipilih dari Google Maps (punya koordinat)
   const totalFilled = document.querySelectorAll('#pickupList .field-item input, #dropoffList .field-item input');
   const filledCount = Array.from(totalFilled).filter(i => i.value.trim()).length;
   const validCount = pickups.length + dropoffs.length;
@@ -583,7 +746,6 @@ async function hitungOngkir() {
     return;
   }
 
-  // Susun urutan leg
   const ordered = [...pickups, ...dropoffs];
   const legs = [];
   for (let i = 0; i < ordered.length - 1; i++) {
@@ -600,7 +762,6 @@ async function hitungOngkir() {
     let totalMeters = 0;
     const legDetails = [];
 
-    // Hitung tiap leg paralel
     const results = await Promise.all(legs.map(leg => new Promise((resolve, reject) => {
       service.getDistanceMatrix({
         origins: [new google.maps.LatLng(leg.origin.lat, leg.origin.lng)],
@@ -614,7 +775,7 @@ async function hitungOngkir() {
         resolve({
           from: leg.origin.address,
           to: leg.dest.address,
-          distance: el.distance.value, // meter
+          distance: el.distance.value,
           text: el.distance.text,
         });
       });
@@ -628,7 +789,6 @@ async function hitungOngkir() {
     const totalKm = totalMeters / 1000;
     const { total, kmLebih, kmDibulatkan } = hitungBiaya(totalKm);
 
-    // Tampilkan hasil
     let html = `
       <div class="row"><span>Total Jarak</span><strong>${totalKm.toFixed(2)} km</strong></div>
     `;
@@ -652,7 +812,6 @@ async function hitungOngkir() {
     info.classList.add('show');
     info.classList.remove('error');
 
-    // Auto-isi field Biaya
     document.getElementById('biaya').value = `Rp ${total.toLocaleString('id-ID')} (${totalKm.toFixed(2)} km)`;
 
   } catch (err) {
@@ -694,59 +853,6 @@ document.querySelectorAll('.quick-option').forEach(option => {
 });
 
 /* =========================================================
-   AGENT DROPDOWN
-   ========================================================= */
-const agentInputEl = document.getElementById("agentInput");
-const agentHiddenEl = document.getElementById("agentHidden");
-const dropdownListEl = document.getElementById("dropdownList");
-const dropdownWrapperEl = document.getElementById("agentDropdown");
-
-function showDropdown(filter = "") {
-  if (!agentList.length) {
-    dropdownListEl.innerHTML = '<div class="no-results"><span class="loading-spinner"></span> Mirroring data agent...</div>';
-    dropdownListEl.classList.add('show');
-    return;
-  }
-
-  const filtered = agentList.filter(agent => agent.toLowerCase().includes(filter.toLowerCase()));
-
-  if (filtered.length === 0) {
-    dropdownListEl.innerHTML = '<div class="no-results">❌ Agent tidak ditemukan</div>';
-  } else {
-    dropdownListEl.innerHTML = filtered.map(agent =>
-      `<div class="dropdown-item" data-value="${escapeHtml(agent)}">${escapeHtml(agent)}</div>`
-    ).join('');
-  }
-  dropdownListEl.classList.add('show');
-}
-
-function escapeHtml(str) {
-  if (!str) return '';
-  return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m] || m));
-}
-
-agentInputEl?.addEventListener('focus', () => {
-  if (agentList.length) showDropdown(agentInputEl.value);
-});
-
-agentInputEl?.addEventListener('input', (e) => {
-  if (agentList.length) showDropdown(e.target.value);
-});
-
-document.addEventListener('click', (e) => {
-  if (!dropdownWrapperEl?.contains(e.target)) dropdownListEl?.classList.remove('show');
-});
-
-dropdownListEl?.addEventListener('click', (e) => {
-  const item = e.target.closest('.dropdown-item');
-  if (item) {
-    agentInputEl.value = item.dataset.value;
-    agentHiddenEl.value = item.dataset.value;
-    dropdownListEl.classList.remove('show');
-  }
-});
-
-/* =========================================================
    SUBMIT
    ========================================================= */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwinE9yP9HTE4WWdnvMpu0PJUGPnpBaWg9ENNdtQGMpaIE4bYcTHEyxRE1atiFWCTRv/exec";
@@ -754,12 +860,11 @@ const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwinE9yP9HTE4WWdnvMp
 document.getElementById("orderForm")?.addEventListener("submit", async function (e) {
   e.preventDefault();
 
-  if (!agentInputEl.value.trim()) {
-    alert("Pilih atau ketik nama agent!");
+  const agents = collectAgents();
+  if (agents.length === 0) {
+    alert("Pilih atau ketik minimal 1 nama agent!");
     return;
   }
-
-  agentHiddenEl.value = agentInputEl.value;
 
   const jemputStr = buildSectionString('pickup');
   const antarStr  = buildSectionString('dropoff');
@@ -777,9 +882,13 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
   const data = {};
   form.forEach((v, k) => data[k] = v);
 
+  // Format agent: "Agent 1, Agent 2"
+  const agentJoined = agents.join(', ');
+
   const payloadForm = new FormData(this);
   payloadForm.set('jemput', jemputStr);
   payloadForm.set('antar',  antarStr);
+  payloadForm.set('agent',  agentJoined);
 
   try {
     await fetch(SCRIPT_URL, { method: "POST", body: payloadForm });
@@ -795,12 +904,12 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
 📦 Biaya: ${data.biaya || "-"}
 📅 Kapan: ${data.kapan || "-"}
 👤 Nama: ${data.nama || "-"}
-📱 https://wa.me/${data.hp}?text=${encodeURIComponent(`Hai Kak, dengan ${data.agent || "-"} Agent Suruhboy disini`)}
+📱 https://wa.me/${data.hp}?text=${encodeURIComponent(`Hai Kak, dengan ${agentJoined} Agent Suruhboy disini`)}
 📝 Deskripsi: ${data.deskripsi || "-"}
 
 ${routeBlock}
 
-🧑‍💼 Agent: ${data.agent || "-"}
+🧑‍💼 Agent : ${agentJoined}
   `.trim();
 
   document.getElementById("templateBox").textContent = template;
@@ -810,17 +919,16 @@ ${routeBlock}
 
   // Reset
   this.reset();
-  agentInputEl.value = "";
-  agentHiddenEl.value = "";
 
   document.getElementById('pickupList').innerHTML = '';
   document.getElementById('dropoffList').innerHTML = '';
+  document.getElementById('agentList').innerHTML = '';
   addField('pickup');
   addField('pickup');
   addField('dropoff');
   addField('dropoff');
+  addAgentField();
 
-  // Reset info jarak
   const info = document.getElementById('distanceInfo');
   info.classList.remove('show', 'error');
   info.innerHTML = '';
@@ -854,6 +962,7 @@ addField('pickup');
 addField('pickup');
 addField('dropoff');
 addField('dropoff');
+addAgentField();
 
 mirrorAgentsFromSheet();
 </script>
