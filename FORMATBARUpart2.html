@@ -151,11 +151,10 @@
   <div class="card">
     <div class="info-badge">
       📍 <strong>Titik Jemput & Antar (Multi-titik):</strong><br>
-      • Klik <strong>+ Tambah</strong> untuk menambah titik (jemput/antar) ke-2, ke-3, dst<br>
+      • Klik <strong>+ Tambah</strong> untuk menambah titik ke-2, ke-3, dst<br>
       • <strong>Drag ikon ☰</strong> untuk mengatur urutan<br>
-      • <strong>Ketik manual</strong> → output teks biasa<br>
-      • <strong>Pilih dari hasil search Google Maps</strong> → output link Maps<br>
-      • <strong>Field Admin</strong> hanya internal, tidak muncul di template
+      • <strong>1 titik</strong> → tampil <code>📍Jemput : Monas</code><br>
+      • <strong>≥ 2 titik</strong> → tampil list bernomor
     </div>
 
     <form id="orderForm">
@@ -419,10 +418,9 @@ function attachDragEvents(item, type) {
 }
 
 /**
- * Ambil semua titik & bangun string multi-baris.
- * Format untuk JEMPUT saja:
- *   1. titik jemput 1 - Monas
- *   2. titik jemput 2 - Grand Indonesia
+ * Ambil semua nilai titik dari 1 grup (pickup/dropoff).
+ * Nilai sudah diproses: kalau dipilih dari Google Maps → pakai link Maps,
+ * kalau manual → pakai teks biasa.
  */
 function collectPoints(type) {
   const listEl = document.getElementById(type + 'List');
@@ -441,14 +439,19 @@ function collectPoints(type) {
   return result;
 }
 
-/**
- * String multi-baris khusus untuk 1 grup (jemput ATAU antar).
- * Dipakai untuk field 'jemput' & 'antar' agar kompatibel dengan Apps Script lama.
- */
-function buildGroupString(type) {
+/* =========================================================
+   ✨ FORMATTER BARU
+   =========================================================
+   - 1 titik   → "📍Jemput : Monas"
+   - ≥ 2 titik → "📍Jemput\n1. Monas\n2. Grand Indonesia"
+   ========================================================= */
+function buildSectionString(type) {
   const points = collectPoints(type);
-  const label = type === 'pickup' ? 'titik jemput' : 'titik antar';
-  return points.map((val, i) => `${i + 1}. ${label} ${i + 1} - ${val}`).join('\n');
+  const label = type === 'pickup' ? '📍Jemput' : '📍Antar';
+
+  if (points.length === 0) return '';
+  if (points.length === 1) return `${label} : ${points[0]}`;
+  return label + '\n' + points.map((val, i) => `${i + 1}. ${val}`).join('\n');
 }
 
 /* =========================================================
@@ -538,9 +541,9 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
 
   agentHiddenEl.value = agentInputEl.value;
 
-  // ✅ Bangun string per-grup (kompatibel dengan Apps Script lama)
-  const jemputStr = buildGroupString('pickup');
-  const antarStr = buildGroupString('dropoff');
+  // ✅ Format section baru (1 titik → inline, ≥2 titik → list bernomor)
+  const jemputStr = buildSectionString('pickup');
+  const antarStr  = buildSectionString('dropoff');
 
   if (!jemputStr && !antarStr) {
     alert("Isi minimal 1 titik jemput atau antar!");
@@ -555,12 +558,11 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
   const data = {};
   form.forEach((v, k) => data[k] = v);
 
-  /* =========================================================
-     🔑 KUNCI: Override 'jemput' & 'antar' dengan string multi-baris
-     ========================================================= */
+  // Kirim ke Apps Script pakai nama field LAMA ('jemput' & 'antar')
+  // supaya tidak perlu ubah script backend
   const payloadForm = new FormData(this);
-  payloadForm.set('jemput', jemputStr);   // ← field lama, isi baru multi-baris
-  payloadForm.set('antar',  antarStr);    // ← field lama, isi baru multi-baris
+  payloadForm.set('jemput', jemputStr);
+  payloadForm.set('antar',  antarStr);
 
   try {
     await fetch(SCRIPT_URL, { method: "POST", body: payloadForm });
@@ -569,6 +571,8 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
   }
 
   /* ========== TEMPLATE ========== */
+  const routeBlock = [jemputStr, antarStr].filter(Boolean).join('\n');
+
   const template = `
 🟦 ORDER MASUK
 
@@ -578,8 +582,7 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
 📱 https://wa.me/${data.hp}?text=${encodeURIComponent(`Hai Kak, dengan ${data.agent || "-"} Agent Suruhboy disini`)}
 📝 Deskripsi: ${data.deskripsi || "-"}
 
-${jemputStr || "-"}
-${antarStr ? "\n" + antarStr : ""}
+${routeBlock}
 
 🧑‍💼 Agent: ${data.agent || "-"}
   `.trim();
