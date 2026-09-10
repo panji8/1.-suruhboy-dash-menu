@@ -177,7 +177,7 @@
       background: #fef2f2; border-color: #fecaca; color: #991b1b;
     }
 
-    /* Agent field khusus: dropdown + item */
+    /* Agent field khusus */
     .agent-field-wrap {
       flex: 1; position: relative; min-width: 0;
     }
@@ -220,7 +220,7 @@
       • <strong>1 titik</strong> → tampil <code>📍Jemput : Monas</code><br>
       • <strong>≥ 2 titik</strong> → tampil list bernomor<br>
       • 🚗 Klik <strong>Hitung Ongkir</strong> untuk auto-isi biaya dari jarak<br>
-      • 🧑‍💼 <strong>Agent juga bisa multi</strong> — klik + Tambah di samping field agent
+      • 🧑‍💼 <strong>Agent juga bisa multi</strong> — 1 agent = 1 baris di database
     </div>
 
     <form id="orderForm">
@@ -267,13 +267,11 @@
       </div>
       <small class="map-hint">🔍 Ketik lalu pilih dari Google Maps untuk dapatkan link | Ketik biasa = teks biasa</small>
 
-      <!-- 🚗 TOMBOL HITUNG ONGKIR -->
       <button type="button" class="btn-ongkir" id="btnHitungOngkir" onclick="hitungOngkir()">
         🚗 Hitung Ongkir dari Jarak
       </button>
       <div class="distance-info" id="distanceInfo"></div>
 
-      <!-- 🧑‍💼 AGENT (MULTI) -->
       <label>🧑‍💼 Agent (Data mirroring dari Google Sheet)</label>
       <div class="route-group">
         <div class="group-header">
@@ -283,7 +281,7 @@
         <div class="fields-list" id="agentList"></div>
         <div class="hint-drag">⬍ Drag untuk urutkan</div>
       </div>
-      <small class="map-hint">Ketik atau pilih dari daftar agent. Bisa tambah lebih dari 1 agent.</small>
+      <small class="map-hint">Ketik atau pilih dari daftar agent. Bisa tambah lebih dari 1 agent (1 agent = 1 baris di database).</small>
 
       <label>Admin (Internal - tidak muncul di template)</label>
       <input name="admin" placeholder="Nama admin (hanya untuk internal)" id="adminField">
@@ -363,7 +361,6 @@ async function mirrorAgentsFromSheet() {
     } else {
       throw new Error("Tidak ada data");
     }
-    // Refresh semua dropdown agent yang sedang kebuka
     document.querySelectorAll('.agent-dropdown-list.show').forEach(listEl => {
       const input = listEl.parentElement.querySelector('input[type="text"]');
       if (input) renderAgentDropdown(input, listEl);
@@ -502,7 +499,6 @@ function addAgentField(presetValue = '') {
   const input = item.querySelector('input');
   const dropdown = item.querySelector('.agent-dropdown-list');
 
-  // Events autocomplete
   input.addEventListener('focus', () => {
     if (agentList.length) renderAgentDropdown(input, dropdown);
   });
@@ -514,7 +510,6 @@ function addAgentField(presetValue = '') {
   });
   input.addEventListener('keydown', (e) => handleAgentKeyNav(e, input, dropdown));
 
-  // Klik item dropdown
   dropdown.addEventListener('mousedown', (e) => {
     const itemEl = e.target.closest('.agent-dd-item');
     if (itemEl) {
@@ -524,10 +519,8 @@ function addAgentField(presetValue = '') {
     }
   });
 
-  // Hapus
   item.querySelector('.btn-remove').addEventListener('click', (e) => {
     e.stopPropagation();
-    // Minimal harus ada 1 agent field
     if (listEl.children.length <= 1) {
       alert('Minimal harus ada 1 field agent.');
       return;
@@ -697,10 +690,6 @@ function buildSectionString(type) {
   return label + '\n' + points.map((val, i) => `${i + 1}. ${val}`).join('\n');
 }
 
-/**
- * Kumpulkan semua agent dari field multi-agent.
- * Return array nama agent (tanpa duplikat, urut sesuai field).
- */
 function collectAgents() {
   const listEl = document.getElementById('agentList');
   const result = [];
@@ -713,7 +702,7 @@ function collectAgents() {
 }
 
 /* =========================================================
-   🚗 HITUNG ONGKIR — DISTANCE MATRIX API
+   🚗 HITUNG ONGKIR
    ========================================================= */
 async function hitungOngkir() {
   const btn = document.getElementById('btnHitungOngkir');
@@ -853,7 +842,7 @@ document.querySelectorAll('.quick-option').forEach(option => {
 });
 
 /* =========================================================
-   SUBMIT
+   SUBMIT (MULTI-AGENT → MULTI-ROW)
    ========================================================= */
 const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwinE9yP9HTE4WWdnvMpu0PJUGPnpBaWg9ENNdtQGMpaIE4bYcTHEyxRE1atiFWCTRv/exec";
 
@@ -876,24 +865,33 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
 
   const submitBtn = document.getElementById("submitBtn");
   submitBtn.disabled = true;
-  submitBtn.textContent = "⏳ Mengirim...";
+  submitBtn.textContent = `⏳ Mengirim ${agents.length} data...`;
 
   const form = new FormData(this);
   const data = {};
   form.forEach((v, k) => data[k] = v);
 
-  // Format agent: "Agent 1, Agent 2"
+  // Gabungan agent untuk tampil di template & WhatsApp
   const agentJoined = agents.join(', ');
 
-  const payloadForm = new FormData(this);
-  payloadForm.set('jemput', jemputStr);
-  payloadForm.set('antar',  antarStr);
-  payloadForm.set('agent',  agentJoined);
-
+  // 🔑 Kirim 1 request PER AGENT → sheet appendRow N kali
   try {
-    await fetch(SCRIPT_URL, { method: "POST", body: payloadForm });
-  } catch(err) {
+    await Promise.all(agents.map(agentName => {
+      const payloadForm = new FormData();
+      // Copy semua field form
+      for (const [key, value] of form.entries()) {
+        payloadForm.set(key, value);
+      }
+      // Override 3 field penting
+      payloadForm.set('jemput', jemputStr);
+      payloadForm.set('antar',  antarStr);
+      payloadForm.set('agent',  agentName); // ← 1 agent per request
+
+      return fetch(SCRIPT_URL, { method: "POST", body: payloadForm });
+    }));
+  } catch (err) {
     console.warn(err);
+    alert("⚠️ Sebagian data mungkin gagal terkirim. Cek console.");
   }
 
   const routeBlock = [jemputStr, antarStr].filter(Boolean).join('\n');
