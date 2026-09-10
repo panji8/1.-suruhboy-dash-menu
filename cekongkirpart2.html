@@ -1,0 +1,862 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8">
+  <title>Form Order - SuruhBoy</title>
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+
+  <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyAddVJN10IxegV8dNkN1w4oxFBF88TAMNs&libraries=places&callback=initMapAutocomplete" async defer></script>
+
+  <style>
+    :root{
+      --bg:#f5f7fa;
+      --card:#ffffff;
+      --accent:#25D366;
+      --primary:#2563eb;
+      --muted:#6b7280;
+    }
+    *{box-sizing:border-box}
+    body{font-family:Inter,system-ui,Arial; background:var(--bg); margin:0; color:#0f172a}
+    .container{max-width:980px; margin:36px auto; padding:20px}
+    .header{display:flex; align-items:center; gap:14px; margin-bottom:18px}
+    .logo{width:48px;height:48px;border-radius:50%;background:var(--accent);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700}
+    .muted{color:var(--muted); margin:0}
+    .card{background:var(--card); padding:22px; border-radius:14px; box-shadow:0 8px 20px rgba(2,6,23,0.06)}
+    label{display:block; margin-top:10px; font-weight:600; color:#0b1220}
+    input, textarea, select { width:100%; padding:12px; margin-top:6px; border-radius:10px; border:1px solid #e6eef6; background:#fbfdff }
+    textarea{min-height:90px}
+    .primary{display:inline-block; margin-top:14px; background:var(--primary); color:#fff; border:none; padding:12px 16px; border-radius:10px; cursor:pointer; font-weight:700}
+    .result-card{max-width:600px; padding:24px; border-radius:16px; box-shadow:0 8px 20px rgb(0 0 0 / 0.08); background:white; margin:auto}
+    h2{margin-top:0; text-align:center; font-size:22px; font-weight:700}
+    #templateBox{background:#f0f2f4; padding:16px; border-radius:10px; white-space:pre-wrap; font-size:14px; line-height:1.55; border:1px solid #e3e6e8; font-family: monospace; overflow-x:auto;}
+    .btn{display:block; margin-top:16px; padding:14px; color:white; text-align:center; border-radius:10px; text-decoration:none; font-weight:600; cursor:pointer}
+    #chatBtn{background:#007bff}
+    #copyBtn{background:#28a745}
+    .quick-options{display:flex; gap:10px; margin-top:8px; flex-wrap:wrap}
+    .quick-option{background:#e9ecef; padding:8px 12px; border-radius:20px; font-size:14px; cursor:pointer; border:1px solid #ced4da}
+    .quick-option:hover{background:#007bff; color:white}
+    .dropdown-wrapper { position: relative; width: 100%; }
+    .dropdown-input { width:100%; padding:12px; border:1px solid #e6eef6; border-radius:10px; background:#fbfdff; }
+    .dropdown-list { position:absolute; top:100%; left:0; right:0; max-height:250px; overflow-y:auto; background:white; border:1px solid #e6eef6; border-radius:10px; margin-top:4px; box-shadow:0 4px 12px rgba(0,0,0,0.1); display:none; z-index:1000; }
+    .dropdown-list.show { display: block; }
+    .dropdown-item { padding:10px 12px; cursor:pointer; }
+    .dropdown-item:hover { background:#f0f2f4; }
+    .no-results { padding:10px 12px; color:var(--muted); font-style:italic; }
+    .pac-container { z-index: 2000; }
+    .map-hint { font-size:12px; color:#6c757d; margin-top:4px; display:block; }
+    .loading-spinner { display:inline-block; width:14px; height:14px; border:2px solid #f3f3f3; border-top:2px solid #3498db; border-radius:50%; animation:spin 1s linear infinite; margin-right:8px; vertical-align:middle; }
+    @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
+    .info-badge { background:#e7f3ff; border-left:3px solid #2196f3; padding:10px; margin-bottom:15px; border-radius:8px; font-size:13px; color:#0c5460; }
+
+    .route-group {
+      background: #fafbfc;
+      border: 1px solid #e6eef6;
+      border-radius: 12px;
+      padding: 12px 12px 8px;
+      margin-top: 6px;
+    }
+    .group-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 8px;
+    }
+    .group-title {
+      display: flex; align-items: center; gap: 8px;
+      font-size: 13px; font-weight: 700; color: #0b1220;
+    }
+    .group-title .dot {
+      width: 10px; height: 10px; border-radius: 50%; display: inline-block;
+    }
+    .group-title .dot.pickup { background: #34a853; }
+    .group-title .dot.dropoff { background: #ea4335; }
+
+    .btn-add {
+      background: #e8f0fe; color: #1a73e8; border: none;
+      padding: 6px 12px; border-radius: 20px;
+      font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .btn-add:hover { background: #d2e3fc; }
+
+    .field-item {
+      display: flex; align-items: center; gap: 8px;
+      margin-bottom: 8px;
+      background: #fff;
+      border: 1px solid #e6eef6;
+      border-radius: 10px;
+      padding: 6px 8px;
+      transition: box-shadow .15s, opacity .15s, border-color .15s;
+      position: relative;
+      cursor: grab;
+    }
+    .field-item:active { cursor: grabbing; }
+    .field-item.dragging { opacity: .4; }
+    .field-item.drag-over {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37,99,235,.15);
+    }
+    .field-item:focus-within {
+      border-color: #2563eb;
+      box-shadow: 0 0 0 2px rgba(37,99,235,.15);
+    }
+
+    .drag-handle {
+      color: #9aa0a6; cursor: grab; font-size: 16px;
+      user-select: none; padding: 4px 2px;
+    }
+
+    .field-index {
+      width: 24px; height: 24px; border-radius: 50%;
+      background: #f1f3f4; color: #5f6368;
+      font-size: 11px; font-weight: 700;
+      display: flex; align-items: center; justify-content: center;
+      flex-shrink: 0;
+    }
+    .field-item.pickup .field-index { background: #e6f4ea; color: #188038; }
+    .field-item.dropoff .field-index { background: #fce8e6; color: #c5221f; }
+
+    .field-item input[type="text"] {
+      flex: 1;
+      border: none; outline: none;
+      font-size: 14px; color: #0f172a;
+      background: transparent;
+      padding: 6px 0;
+      margin: 0;
+      border-radius: 0;
+      min-width: 0;
+    }
+    .field-item input[type="text"]::placeholder { color: #9aa0a6; }
+
+    .btn-remove {
+      background: transparent; border: none; color: #9aa0a6;
+      cursor: pointer; font-size: 16px; padding: 4px 6px;
+      border-radius: 4px; flex-shrink: 0; line-height: 1;
+    }
+    .btn-remove:hover { background: #fce8e6; color: #d93025; }
+
+    .hint-drag {
+      font-size: 11px; color: #9aa0a6;
+      text-align: center; padding: 4px 0 2px;
+    }
+
+    /* ====== JARAK & ONGKIR ====== */
+    .btn-ongkir {
+      display: inline-flex; align-items: center; gap: 6px;
+      background: #fff4e5; color: #b45309;
+      border: 1px solid #fed7aa;
+      padding: 8px 14px; border-radius: 8px;
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      margin-top: 6px;
+    }
+    .btn-ongkir:hover { background: #ffe8cc; }
+    .btn-ongkir:disabled {
+      background: #f1f3f4; color: #9aa0a6;
+      border-color: #e6eef6; cursor: not-allowed;
+    }
+    .distance-info {
+      background: #f0fdf4; border: 1px solid #bbf7d0;
+      color: #166534; padding: 10px 12px;
+      border-radius: 8px; font-size: 13px;
+      margin-top: 8px; line-height: 1.5;
+      display: none;
+    }
+    .distance-info.show { display: block; }
+    .distance-info .row { display: flex; justify-content: space-between; }
+    .distance-info .total {
+      border-top: 1px dashed #86efac;
+      margin-top: 6px; padding-top: 6px;
+      font-weight: 700; font-size: 14px;
+    }
+    .distance-info.error {
+      background: #fef2f2; border-color: #fecaca; color: #991b1b;
+    }
+  </style>
+</head>
+<body>
+
+<div class="container">
+  <div class="header">
+    <div class="logo">SB</div>
+    <div><h2 style="margin:0">SuruhBoy</h2><p class="muted">Form Order</p></div>
+  </div>
+
+  <div class="card">
+    <div class="info-badge">
+      📍 <strong>Titik Jemput & Antar (Multi-titik):</strong><br>
+      • Klik <strong>+ Tambah</strong> untuk menambah titik ke-2, ke-3, dst<br>
+      • <strong>Drag ikon ☰</strong> untuk mengatur urutan<br>
+      • <strong>1 titik</strong> → tampil <code>📍Jemput : Monas</code><br>
+      • <strong>≥ 2 titik</strong> → tampil list bernomor<br>
+      • 🚗 Klik <strong>Hitung Ongkir</strong> untuk auto-isi biaya dari jarak
+    </div>
+
+    <form id="orderForm">
+      <label>Biaya</label>
+      <input name="biaya" required id="biaya">
+      <div class="quick-options">
+        <span class="quick-option" data-value="10rb diluar parkir">10rb diluar parkir</span>
+        <span class="quick-option" data-value="12rb diluar parkir">12rb diluar parkir</span>
+        <span class="quick-option" data-value="10.000">10.000</span>
+        <span class="quick-option" data-value="12.000">12.000</span>
+      </div>
+
+      <label>Kapan</label>
+      <input name="kapan" type="date" required>
+
+      <label>Nama</label>
+      <input name="nama" required>
+
+      <label>No HP</label>
+      <input name="hp" required id="hp">
+
+      <label>Deskripsi</label>
+      <textarea name="deskripsi" placeholder="Detail pesanan..."></textarea>
+
+      <label>📍 Titik Jemput</label>
+      <div class="route-group">
+        <div class="group-header">
+          <div class="group-title"><span class="dot pickup"></span> Titik Jemput</div>
+          <button type="button" class="btn-add" onclick="addField('pickup')">+ Tambah</button>
+        </div>
+        <div class="fields-list" id="pickupList"></div>
+        <div class="hint-drag">⬍ Drag untuk urutkan</div>
+      </div>
+      <small class="map-hint">🔍 Ketik lalu pilih dari Google Maps untuk dapatkan link | Ketik biasa = teks biasa</small>
+
+      <label>📍 Titik Antar</label>
+      <div class="route-group">
+        <div class="group-header">
+          <div class="group-title"><span class="dot dropoff"></span> Titik Antar</div>
+          <button type="button" class="btn-add" onclick="addField('dropoff')">+ Tambah</button>
+        </div>
+        <div class="fields-list" id="dropoffList"></div>
+        <div class="hint-drag">⬍ Drag untuk urutkan</div>
+      </div>
+      <small class="map-hint">🔍 Ketik lalu pilih dari Google Maps untuk dapatkan link | Ketik biasa = teks biasa</small>
+
+      <!-- 🚗 TOMBOL HITUNG ONGKIR -->
+      <button type="button" class="btn-ongkir" id="btnHitungOngkir" onclick="hitungOngkir()">
+        🚗 Hitung Ongkir dari Jarak
+      </button>
+      <div class="distance-info" id="distanceInfo"></div>
+
+      <label>Agent (Data mirroring dari Google Sheet)</label>
+      <div class="dropdown-wrapper" id="agentDropdown">
+        <input type="text" class="dropdown-input" id="agentInput" placeholder="Ketik atau pilih agent..." autocomplete="off" required>
+        <input type="hidden" name="agent" id="agentHidden">
+        <div class="dropdown-list" id="dropdownList">
+          <div class="no-results"><span class="loading-spinner"></span> Mirroring data dari sheet...</div>
+        </div>
+      </div>
+
+      <label>Admin (Internal - tidak muncul di template)</label>
+      <input name="admin" placeholder="Nama admin (hanya untuk internal)" id="adminField">
+
+      <button class="primary" type="submit" id="submitBtn" style="width:100%">SUBMIT</button>
+    </form>
+  </div>
+</div>
+
+<div class="container" id="resultContainer" style="display:none">
+  <div class="result-card">
+    <h2>🟦 ORDER MASUK</h2>
+    <pre id="templateBox"></pre>
+    <button id="copyBtn" class="btn">COPY TEMPLATE</button>
+    <a id="chatBtn" class="btn" target="_blank">CHAT KE AGENT</a>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   KONFIGURASI ONGKIR
+   ========================================================= */
+const ONGKIR_CONFIG = {
+  baseKm: 5,           // 1-5 km flat
+  basePrice: 10000,    // Rp 10.000
+  pricePerKm: 2000,    // Rp 2.000 per km lebih
+};
+
+/**
+ * Bulatkan KM lebih sesuai aturan:
+ *   < 0.5  → ke .5   (5.3 → 5.5, artinya lebih = 0.5)
+ *   >= 0.5 → ke atas (5.6 → 6,   artinya lebih = 1.0)
+ */
+function roundKmOver(km) {
+  const whole = Math.floor(km);
+  const dec = km - whole;
+  if (dec === 0) return whole;
+  if (dec < 0.5) return whole + 0.5;
+  return whole + 1;
+}
+
+function hitungBiaya(jarakKm) {
+  if (jarakKm <= ONGKIR_CONFIG.baseKm) {
+    return { total: ONGKIR_CONFIG.basePrice, kmLebih: 0, kmDibulatkan: 0 };
+  }
+  const kmLebih = jarakKm - ONGKIR_CONFIG.baseKm;
+  const kmDibulatkan = roundKmOver(kmLebih);
+  const total = ONGKIR_CONFIG.basePrice + (kmDibulatkan * ONGKIR_CONFIG.pricePerKm);
+  return { total, kmLebih, kmDibulatkan };
+}
+
+/* =========================================================
+   MIRRORING DATA AGENT
+   ========================================================= */
+const SHEET_ID = "1AMJmLj2dbkmBmtFq6suRxI8PUlii2gIgywq3yVDnICc";
+const SHEET_NAME = "Database Agent";
+const GID = "1139731848";
+const SHEET_API_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${SHEET_NAME}&gid=${GID}`;
+
+let agentList = [];
+
+async function mirrorAgentsFromSheet() {
+  try {
+    const response = await fetch(SHEET_API_URL, { cache: "no-store" });
+    const text = await response.text();
+    const jsonData = JSON.parse(text.substring(47).slice(0, -2));
+    const rows = jsonData.table.rows;
+
+    const agents = [];
+    for (let i = 0; i < rows.length; i++) {
+      const row = rows[i];
+      if (row.c && row.c[0] && row.c[0].v) {
+        let agentName = row.c[0].v.toString().trim();
+        if (agentName && !agentName.toLowerCase().includes("nama agent") && !agentName.toLowerCase().includes("agent")) {
+          agents.push(agentName);
+        }
+      }
+    }
+
+    if (agents.length > 0) {
+      agentList = [...new Set(agents)];
+    } else {
+      throw new Error("Tidak ada data");
+    }
+    if (agentInputEl) showDropdown(agentInputEl.value);
+  } catch (error) {
+    console.error("❌ Gagal mirroring:", error);
+    agentList = ["Agung", "Agus", "Aryo", "Awa", "Bagus", "Diar", "Lutfi Majid", "Malek", "Mbak Yuni", "Nia", "Panji", "Restu", "Akhmad Rifki", "Yosi", "Yusuf", "Ilham", "Barkah", "Mukhlis", "Kharisma", "Ardi", "Acil", "Defita", "Fajar", "Ichsan", "Reno Chandra", "Putri Utami", "Arif Ahmadi", "Hana", "Indah Rahayu", "Andang Setyo", "Bomar Kalis", "Aji Riskiyanto", "Lis"];
+    showDropdown(agentInputEl.value);
+  }
+}
+
+/* =========================================================
+   MULTI-TITIK
+   ========================================================= */
+let fieldCounter = 0;
+const placeAutocompleteInstances = new WeakMap();
+
+function setupLocationInput(input) {
+  if (!input) return null;
+  input._isFromMap = false;
+  input._mapLink = null;
+  input._lat = null;
+  input._lng = null;
+
+  if (typeof google !== 'undefined' && google.maps && google.maps.places) {
+    if (placeAutocompleteInstances.has(input)) {
+      return buildHandler(input);
+    }
+
+    const autocomplete = new google.maps.places.Autocomplete(input, {
+      types: ['geocode', 'establishment'],
+      componentRestrictions: { country: 'id' }
+    });
+    autocomplete.setFields(['formatted_address', 'geometry']);
+
+    autocomplete.addListener('place_changed', () => {
+      const place = autocomplete.getPlace();
+      if (place && place.formatted_address) {
+        input._isFromMap = true;
+        if (place.geometry && place.geometry.location) {
+          const lat = place.geometry.location.lat();
+          const lng = place.geometry.location.lng();
+          input._lat = lat;
+          input._lng = lng;
+          input._mapLink = `https://www.google.com/maps?q=${lat},${lng}`;
+        } else {
+          input._mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.formatted_address)}`;
+        }
+        input.value = place.formatted_address;
+      }
+    });
+
+    placeAutocompleteInstances.set(input, autocomplete);
+  }
+
+  return buildHandler(input);
+}
+
+function buildHandler(input) {
+  return {
+    isFromMap: () => !!input._isFromMap,
+    resetFlag: () => { input._isFromMap = false; input._mapLink = null; input._lat = null; input._lng = null; },
+    getMapLink: () => input._mapLink,
+    getLatLng: () => input._lat && input._lng ? { lat: input._lat, lng: input._lng } : null
+  };
+}
+
+function addField(type, presetValue = '') {
+  const listEl = document.getElementById(type + 'List');
+  const id = 'field-' + (++fieldCounter);
+
+  const item = document.createElement('div');
+  item.className = 'field-item ' + type;
+  item.id = id;
+  item.draggable = true;
+  item.dataset.type = type;
+
+  item.innerHTML = `
+    <span class="drag-handle" title="Drag untuk urutkan">☰</span>
+    <span class="field-index">1</span>
+    <input type="text" autocomplete="off"
+      placeholder="${type === 'pickup' ? 'Ketik titik jemput...' : 'Ketik titik antar...'}"
+      value="${escapeAttr(presetValue)}">
+    <button type="button" class="btn-remove" title="Hapus">✕</button>
+  `;
+
+  const input = item.querySelector('input');
+
+  const trySetup = () => {
+    if (typeof google !== 'undefined' && google.maps && google.maps.places) {
+      input._handler = setupLocationInput(input);
+    } else {
+      setTimeout(trySetup, 300);
+    }
+  };
+  trySetup();
+
+  item.querySelector('.btn-remove').addEventListener('click', (e) => {
+    e.stopPropagation();
+    item.remove();
+    renumberFields(type);
+  });
+
+  attachDragEvents(item, type);
+  listEl.appendChild(item);
+  renumberFields(type);
+
+  if (!presetValue) setTimeout(() => input.focus(), 50);
+}
+
+function escapeAttr(str) {
+  if (!str) return '';
+  return str.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+function renumberFields(type) {
+  const listEl = document.getElementById(type + 'List');
+  Array.from(listEl.children).forEach((item, i) => {
+    item.querySelector('.field-index').textContent = i + 1;
+  });
+}
+
+function attachDragEvents(item, type) {
+  item.addEventListener('dragstart', (e) => {
+    if (document.activeElement && document.activeElement.tagName === 'INPUT') {
+      e.preventDefault();
+      return;
+    }
+    item.classList.add('dragging');
+    e.dataTransfer.effectAllowed = 'move';
+    e.dataTransfer.setData('text/plain', item.id);
+  });
+
+  item.addEventListener('dragend', () => {
+    item.classList.remove('dragging');
+    document.querySelectorAll('.drag-over').forEach(el => el.classList.remove('drag-over'));
+    renumberFields(type);
+  });
+
+  item.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    const dragging = document.querySelector('.dragging');
+    if (!dragging || dragging === item) return;
+    if (dragging.dataset.type !== type) return;
+
+    const listEl = document.getElementById(type + 'List');
+    const items = Array.from(listEl.children);
+    const dragIndex = items.indexOf(dragging);
+    const targetIndex = items.indexOf(item);
+
+    if (dragIndex < targetIndex) item.after(dragging);
+    else item.before(dragging);
+  });
+
+  item.addEventListener('dragenter', (e) => {
+    e.preventDefault();
+    if (item !== document.querySelector('.dragging')) {
+      item.classList.add('drag-over');
+    }
+  });
+
+  item.addEventListener('dragleave', () => item.classList.remove('drag-over'));
+}
+
+function collectPoints(type) {
+  const listEl = document.getElementById(type + 'List');
+  const result = [];
+  Array.from(listEl.children).forEach(item => {
+    const input = item.querySelector('input');
+    const rawValue = input.value.trim();
+    if (!rawValue) return;
+
+    let finalValue = rawValue;
+    if (input._handler && input._handler.isFromMap() && input._handler.getMapLink()) {
+      finalValue = input._handler.getMapLink();
+    }
+    result.push(finalValue);
+  });
+  return result;
+}
+
+/**
+ * Ambil titik dengan koordinat (lat/lng) — dipakai untuk Distance Matrix.
+ * Hanya titik yang dipilih dari Google Places yang punya koordinat.
+ */
+function collectPointsWithCoords(type) {
+  const listEl = document.getElementById(type + 'List');
+  const result = [];
+  Array.from(listEl.children).forEach(item => {
+    const input = item.querySelector('input');
+    const rawValue = input.value.trim();
+    if (!rawValue) return;
+
+    const latlng = input._handler ? input._handler.getLatLng() : null;
+    if (latlng) {
+      result.push({ address: rawValue, lat: latlng.lat, lng: latlng.lng });
+    }
+  });
+  return result;
+}
+
+function buildSectionString(type) {
+  const points = collectPoints(type);
+  const label = type === 'pickup' ? '📍Jemput' : '📍Antar';
+
+  if (points.length === 0) return '';
+  if (points.length === 1) return `${label} : ${points[0]}`;
+  return label + '\n' + points.map((val, i) => `${i + 1}. ${val}`).join('\n');
+}
+
+/* =========================================================
+   🚗 HITUNG ONGKIR — DISTANCE MATRIX API
+   =========================================================
+   Route:
+     [semua pickup] → [semua dropoff]
+   Contoh:
+     1 pickup, 1 dropoff   → 1 leg: pickup → dropoff
+     2 pickup, 1 dropoff   → 2 leg: p1→p2, p2→d1
+     1 pickup, 2 dropoff   → 2 leg: p1→d1, d1→d2
+     2 pickup, 2 dropoff   → 3 leg: p1→p2, p2→d1, d1→d2
+   Total jarak = jumlah semua leg.
+   ========================================================= */
+async function hitungOngkir() {
+  const btn = document.getElementById('btnHitungOngkir');
+  const info = document.getElementById('distanceInfo');
+
+  const pickups = collectPointsWithCoords('pickup');
+  const dropoffs = collectPointsWithCoords('dropoff');
+
+  // Validasi: setiap titik yang diisi harus dipilih dari Google Maps (punya koordinat)
+  const totalFilled = document.querySelectorAll('#pickupList .field-item input, #dropoffList .field-item input');
+  const filledCount = Array.from(totalFilled).filter(i => i.value.trim()).length;
+  const validCount = pickups.length + dropoffs.length;
+
+  if (filledCount === 0) {
+    showDistanceError('Isi minimal 1 titik jemput atau antar dulu.');
+    return;
+  }
+
+  if (validCount < filledCount) {
+    showDistanceError('Semua titik harus dipilih dari <b>saran Google Maps</b> (klik dropdown saat mengetik), bukan diketik manual. Ini karena perhitungan butuh koordinat GPS.');
+    return;
+  }
+
+  if (validCount < 2) {
+    showDistanceError('Butuh minimal 2 titik (1 jemput + 1 antar) untuk menghitung jarak.');
+    return;
+  }
+
+  if (typeof google === 'undefined' || !google.maps || !google.maps.DistanceMatrixService) {
+    showDistanceError('Google Maps API belum siap. Tunggu beberapa detik & coba lagi.');
+    return;
+  }
+
+  // Susun urutan leg
+  const ordered = [...pickups, ...dropoffs];
+  const legs = [];
+  for (let i = 0; i < ordered.length - 1; i++) {
+    legs.push({ origin: ordered[i], dest: ordered[i + 1] });
+  }
+
+  btn.disabled = true;
+  btn.innerHTML = '<span class="loading-spinner"></span> Menghitung jarak...';
+  info.classList.remove('show', 'error');
+
+  const service = new google.maps.DistanceMatrixService();
+
+  try {
+    let totalMeters = 0;
+    const legDetails = [];
+
+    // Hitung tiap leg paralel
+    const results = await Promise.all(legs.map(leg => new Promise((resolve, reject) => {
+      service.getDistanceMatrix({
+        origins: [new google.maps.LatLng(leg.origin.lat, leg.origin.lng)],
+        destinations: [new google.maps.LatLng(leg.dest.lat, leg.dest.lng)],
+        travelMode: google.maps.TravelMode.DRIVING,
+        unitSystem: google.maps.UnitSystem.METRIC,
+      }, (res, status) => {
+        if (status !== 'OK') return reject(new Error('Status: ' + status));
+        const el = res.rows[0].elements[0];
+        if (el.status !== 'OK') return reject(new Error('Element: ' + el.status));
+        resolve({
+          from: leg.origin.address,
+          to: leg.dest.address,
+          distance: el.distance.value, // meter
+          text: el.distance.text,
+        });
+      });
+    })));
+
+    results.forEach(r => {
+      totalMeters += r.distance;
+      legDetails.push(r);
+    });
+
+    const totalKm = totalMeters / 1000;
+    const { total, kmLebih, kmDibulatkan } = hitungBiaya(totalKm);
+
+    // Tampilkan hasil
+    let html = `
+      <div class="row"><span>Total Jarak</span><strong>${totalKm.toFixed(2)} km</strong></div>
+    `;
+    legDetails.forEach((leg, i) => {
+      html += `<div class="row" style="font-size:12px;color:#166534;opacity:.8">
+        <span>${i + 1}. ${shortAddr(leg.from)} → ${shortAddr(leg.to)}</span>
+        <span>${leg.text}</span>
+      </div>`;
+    });
+
+    if (kmLebih > 0) {
+      html += `<div class="row"><span>Km lebih dari 5 km</span><span>${kmLebih.toFixed(2)} km</span></div>`;
+      html += `<div class="row"><span>Dibulatkan menjadi</span><span>${kmDibulatkan} km</span></div>`;
+      html += `<div class="row"><span>Biaya tambahan</span><span>${kmDibulatkan} × Rp 2.000</span></div>`;
+      html += `<div class="row total"><span>TOTAL ONGKIR</span><span>Rp ${total.toLocaleString('id-ID')}</span></div>`;
+    } else {
+      html += `<div class="row total"><span>TOTAL ONGKIR (flat 1–5 km)</span><span>Rp ${total.toLocaleString('id-ID')}</span></div>`;
+    }
+
+    info.innerHTML = html;
+    info.classList.add('show');
+    info.classList.remove('error');
+
+    // Auto-isi field Biaya
+    document.getElementById('biaya').value = `Rp ${total.toLocaleString('id-ID')} (${totalKm.toFixed(2)} km)`;
+
+  } catch (err) {
+    console.error(err);
+    showDistanceError('Gagal menghitung jarak: ' + err.message + '<br><small>Pastikan <b>Distance Matrix API</b> sudah di-enable di Google Cloud Console.</small>');
+  } finally {
+    btn.disabled = false;
+    btn.innerHTML = '🚗 Hitung Ongkir dari Jarak';
+  }
+}
+
+function shortAddr(addr) {
+  return addr.length > 30 ? addr.slice(0, 28) + '…' : addr;
+}
+
+function showDistanceError(msg) {
+  const info = document.getElementById('distanceInfo');
+  info.innerHTML = '⚠️ ' + msg;
+  info.classList.add('show', 'error');
+}
+
+/* =========================================================
+   FORMAT HP
+   ========================================================= */
+const hpInput = document.getElementById("hp");
+hpInput?.addEventListener("input", function () {
+  let v = this.value.replace(/\D/g, "");
+  if (!v.startsWith("62")) v = "62" + v.replace(/^0+/, "");
+  this.value = v;
+});
+
+/* =========================================================
+   QUICK OPTIONS
+   ========================================================= */
+document.querySelectorAll('.quick-option').forEach(option => {
+  option.addEventListener('click', function() {
+    document.getElementById('biaya').value = this.dataset.value;
+  });
+});
+
+/* =========================================================
+   AGENT DROPDOWN
+   ========================================================= */
+const agentInputEl = document.getElementById("agentInput");
+const agentHiddenEl = document.getElementById("agentHidden");
+const dropdownListEl = document.getElementById("dropdownList");
+const dropdownWrapperEl = document.getElementById("agentDropdown");
+
+function showDropdown(filter = "") {
+  if (!agentList.length) {
+    dropdownListEl.innerHTML = '<div class="no-results"><span class="loading-spinner"></span> Mirroring data agent...</div>';
+    dropdownListEl.classList.add('show');
+    return;
+  }
+
+  const filtered = agentList.filter(agent => agent.toLowerCase().includes(filter.toLowerCase()));
+
+  if (filtered.length === 0) {
+    dropdownListEl.innerHTML = '<div class="no-results">❌ Agent tidak ditemukan</div>';
+  } else {
+    dropdownListEl.innerHTML = filtered.map(agent =>
+      `<div class="dropdown-item" data-value="${escapeHtml(agent)}">${escapeHtml(agent)}</div>`
+    ).join('');
+  }
+  dropdownListEl.classList.add('show');
+}
+
+function escapeHtml(str) {
+  if (!str) return '';
+  return str.replace(/[&<>]/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;'}[m] || m));
+}
+
+agentInputEl?.addEventListener('focus', () => {
+  if (agentList.length) showDropdown(agentInputEl.value);
+});
+
+agentInputEl?.addEventListener('input', (e) => {
+  if (agentList.length) showDropdown(e.target.value);
+});
+
+document.addEventListener('click', (e) => {
+  if (!dropdownWrapperEl?.contains(e.target)) dropdownListEl?.classList.remove('show');
+});
+
+dropdownListEl?.addEventListener('click', (e) => {
+  const item = e.target.closest('.dropdown-item');
+  if (item) {
+    agentInputEl.value = item.dataset.value;
+    agentHiddenEl.value = item.dataset.value;
+    dropdownListEl.classList.remove('show');
+  }
+});
+
+/* =========================================================
+   SUBMIT
+   ========================================================= */
+const SCRIPT_URL = "https://script.google.com/macros/s/AKfycbwinE9yP9HTE4WWdnvMpu0PJUGPnpBaWg9ENNdtQGMpaIE4bYcTHEyxRE1atiFWCTRv/exec";
+
+document.getElementById("orderForm")?.addEventListener("submit", async function (e) {
+  e.preventDefault();
+
+  if (!agentInputEl.value.trim()) {
+    alert("Pilih atau ketik nama agent!");
+    return;
+  }
+
+  agentHiddenEl.value = agentInputEl.value;
+
+  const jemputStr = buildSectionString('pickup');
+  const antarStr  = buildSectionString('dropoff');
+
+  if (!jemputStr && !antarStr) {
+    alert("Isi minimal 1 titik jemput atau antar!");
+    return;
+  }
+
+  const submitBtn = document.getElementById("submitBtn");
+  submitBtn.disabled = true;
+  submitBtn.textContent = "⏳ Mengirim...";
+
+  const form = new FormData(this);
+  const data = {};
+  form.forEach((v, k) => data[k] = v);
+
+  const payloadForm = new FormData(this);
+  payloadForm.set('jemput', jemputStr);
+  payloadForm.set('antar',  antarStr);
+
+  try {
+    await fetch(SCRIPT_URL, { method: "POST", body: payloadForm });
+  } catch(err) {
+    console.warn(err);
+  }
+
+  const routeBlock = [jemputStr, antarStr].filter(Boolean).join('\n');
+
+  const template = `
+🟦 ORDER MASUK
+
+📦 Biaya: ${data.biaya || "-"}
+📅 Kapan: ${data.kapan || "-"}
+👤 Nama: ${data.nama || "-"}
+📱 https://wa.me/${data.hp}?text=${encodeURIComponent(`Hai Kak, dengan ${data.agent || "-"} Agent Suruhboy disini`)}
+📝 Deskripsi: ${data.deskripsi || "-"}
+
+${routeBlock}
+
+🧑‍💼 Agent: ${data.agent || "-"}
+  `.trim();
+
+  document.getElementById("templateBox").textContent = template;
+  document.getElementById("resultContainer").style.display = "block";
+  document.getElementById("chatBtn").href = "https://chat.whatsapp.com/DlIfRxaICuRCXc1ZndEDTc";
+  document.getElementById("resultContainer").scrollIntoView({ behavior: "smooth" });
+
+  // Reset
+  this.reset();
+  agentInputEl.value = "";
+  agentHiddenEl.value = "";
+
+  document.getElementById('pickupList').innerHTML = '';
+  document.getElementById('dropoffList').innerHTML = '';
+  addField('pickup');
+  addField('pickup');
+  addField('dropoff');
+  addField('dropoff');
+
+  // Reset info jarak
+  const info = document.getElementById('distanceInfo');
+  info.classList.remove('show', 'error');
+  info.innerHTML = '';
+
+  submitBtn.disabled = false;
+  submitBtn.textContent = "SUBMIT";
+});
+
+/* =========================================================
+   COPY
+   ========================================================= */
+document.getElementById("copyBtn")?.addEventListener("click", async () => {
+  try {
+    await navigator.clipboard.writeText(document.getElementById("templateBox").textContent);
+    const btn = document.getElementById("copyBtn");
+    btn.textContent = "✔ TERSALIN!";
+    btn.style.background = "#1e7c33";
+    setTimeout(() => {
+      btn.textContent = "COPY TEMPLATE";
+      btn.style.background = "#28a745";
+    }, 1500);
+  } catch {
+    alert("Gagal menyalin!");
+  }
+});
+
+/* =========================================================
+   INIT
+   ========================================================= */
+addField('pickup');
+addField('pickup');
+addField('dropoff');
+addField('dropoff');
+
+mirrorAgentsFromSheet();
+</script>
+
+</body>
+</html>
