@@ -5,7 +5,6 @@
   <title>Form Order - SuruhBoy</title>
   <meta name="viewport" content="width=device-width,initial-scale=1">
 
-  <!-- Google Maps API (ganti YOUR_API_KEY) -->
   <script src="https://maps.googleapis.com/maps/api/js?key=AIzaSyAddVJN10IxegV8dNkN1w4oxFBF88TAMNs&libraries=places&callback=initMapAutocomplete" async defer></script>
 
   <style>
@@ -49,7 +48,6 @@
     @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
     .info-badge { background:#e7f3ff; border-left:3px solid #2196f3; padding:10px; margin-bottom:15px; border-radius:8px; font-size:13px; color:#0c5460; }
 
-    /* ====== MULTI-TITIK FIELD ====== */
     .route-group {
       background: #fafbfc;
       border: 1px solid #e6eef6;
@@ -182,7 +180,6 @@
       <label>Deskripsi</label>
       <textarea name="deskripsi" placeholder="Detail pesanan..."></textarea>
 
-      <!-- ============ TITIK JEMPUT (MULTI) ============ -->
       <label>📍 Titik Jemput</label>
       <div class="route-group">
         <div class="group-header">
@@ -194,7 +191,6 @@
       </div>
       <small class="map-hint">🔍 Ketik lalu pilih dari Google Maps untuk dapatkan link | Ketik biasa = teks biasa</small>
 
-      <!-- ============ TITIK ANTAR (MULTI) ============ -->
       <label>📍 Titik Antar</label>
       <div class="route-group">
         <div class="group-header">
@@ -234,7 +230,7 @@
 
 <script>
 /* =========================================================
-   MIRRORING DATA AGENT DARI GOOGLE SHEET
+   MIRRORING DATA AGENT
    ========================================================= */
 const SHEET_ID = "1AMJmLj2dbkmBmtFq6suRxI8PUlii2gIgywq3yVDnICc";
 const SHEET_NAME = "Database Agent";
@@ -245,7 +241,6 @@ let agentList = [];
 
 async function mirrorAgentsFromSheet() {
   try {
-    console.log("🔄 Mirroring data from Google Sheet...");
     const response = await fetch(SHEET_API_URL, { cache: "no-store" });
     const text = await response.text();
     const jsonData = JSON.parse(text.substring(47).slice(0, -2));
@@ -264,7 +259,6 @@ async function mirrorAgentsFromSheet() {
 
     if (agents.length > 0) {
       agentList = [...new Set(agents)];
-      console.log(`✅ Mirroring sukses! ${agentList.length} agent dimuat`);
     } else {
       throw new Error("Tidak ada data");
     }
@@ -277,24 +271,17 @@ async function mirrorAgentsFromSheet() {
 }
 
 /* =========================================================
-   MULTI-TITIK JEMPUT & ANTAR
+   MULTI-TITIK
    ========================================================= */
 let fieldCounter = 0;
-const placeAutocompleteInstances = new WeakMap(); // input → autocomplete instance
+const placeAutocompleteInstances = new WeakMap();
 
-/**
- * Setup Google Places Autocomplete untuk sebuah input, plus metadata link Maps.
- * Return handler untuk mengecek apakah user memilih dari Google Maps.
- */
 function setupLocationInput(input) {
   if (!input) return null;
-
-  // Flag per-field
   input._isFromMap = false;
   input._mapLink = null;
 
   if (typeof google !== 'undefined' && google.maps && google.maps.places) {
-    // Hindari double init
     if (placeAutocompleteInstances.has(input)) {
       return buildHandler(input);
     }
@@ -309,7 +296,6 @@ function setupLocationInput(input) {
       const place = autocomplete.getPlace();
       if (place && place.formatted_address) {
         input._isFromMap = true;
-
         if (place.geometry && place.geometry.location) {
           const lat = place.geometry.location.lat();
           const lng = place.geometry.location.lng();
@@ -317,7 +303,6 @@ function setupLocationInput(input) {
         } else {
           input._mapLink = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place.formatted_address)}`;
         }
-
         input.value = place.formatted_address;
       }
     });
@@ -357,8 +342,6 @@ function addField(type, presetValue = '') {
 
   const input = item.querySelector('input');
 
-  // Setup Google Places Autocomplete untuk input ini
-  // Delay sedikit supaya library Google siap
   const trySetup = () => {
     if (typeof google !== 'undefined' && google.maps && google.maps.places) {
       input._handler = setupLocationInput(input);
@@ -368,16 +351,13 @@ function addField(type, presetValue = '') {
   };
   trySetup();
 
-  // Hapus
   item.querySelector('.btn-remove').addEventListener('click', (e) => {
     e.stopPropagation();
     item.remove();
     renumberFields(type);
   });
 
-  // Drag events
   attachDragEvents(item, type);
-
   listEl.appendChild(item);
   renumberFields(type);
 
@@ -439,14 +419,14 @@ function attachDragEvents(item, type) {
 }
 
 /**
- * Ambil semua titik dari sebuah grup (pickup/dropoff),
- * sudah diproses: kalau dipilih dari Google Maps → pakai link Maps,
- * kalau manual → pakai teks biasa.
+ * Ambil semua titik & bangun string multi-baris.
+ * Format untuk JEMPUT saja:
+ *   1. titik jemput 1 - Monas
+ *   2. titik jemput 2 - Grand Indonesia
  */
 function collectPoints(type) {
   const listEl = document.getElementById(type + 'List');
   const result = [];
-
   Array.from(listEl.children).forEach(item => {
     const input = item.querySelector('input');
     const rawValue = input.value.trim();
@@ -458,30 +438,17 @@ function collectPoints(type) {
     }
     result.push(finalValue);
   });
-
   return result;
 }
 
 /**
- * Bangun string multi-baris untuk satu kolom DB / template:
- *   1. titik jemput 1 - <value>
- *   2. titik jemput 2 - <value>
- *   (baris kosong)
- *   1. titik antar 1 - <value>
- *   ...
+ * String multi-baris khusus untuk 1 grup (jemput ATAU antar).
+ * Dipakai untuk field 'jemput' & 'antar' agar kompatibel dengan Apps Script lama.
  */
-function buildRouteDetailsString() {
-  const pickups = collectPoints('pickup');
-  const dropoffs = collectPoints('dropoff');
-
-  const pickupLines = pickups.map((val, i) => `${i + 1}. titik jemput ${i + 1} - ${val}`);
-  const dropoffLines = dropoffs.map((val, i) => `${i + 1}. titik antar ${i + 1} - ${val}`);
-
-  const parts = [];
-  if (pickupLines.length) parts.push(pickupLines.join('\n'));
-  if (dropoffLines.length) parts.push(dropoffLines.join('\n'));
-
-  return parts.join('\n\n');
+function buildGroupString(type) {
+  const points = collectPoints(type);
+  const label = type === 'pickup' ? 'titik jemput' : 'titik antar';
+  return points.map((val, i) => `${i + 1}. ${label} ${i + 1} - ${val}`).join('\n');
 }
 
 /* =========================================================
@@ -571,10 +538,11 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
 
   agentHiddenEl.value = agentInputEl.value;
 
-  // Ambil data titik (multi) → string multi-baris
-  const routeDetails = buildRouteDetailsString();
+  // ✅ Bangun string per-grup (kompatibel dengan Apps Script lama)
+  const jemputStr = buildGroupString('pickup');
+  const antarStr = buildGroupString('dropoff');
 
-  if (!routeDetails) {
+  if (!jemputStr && !antarStr) {
     alert("Isi minimal 1 titik jemput atau antar!");
     return;
   }
@@ -583,19 +551,16 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
   submitBtn.disabled = true;
   submitBtn.textContent = "⏳ Mengirim...";
 
-  // Susun payload ke Apps Script
   const form = new FormData(this);
   const data = {};
   form.forEach((v, k) => data[k] = v);
 
-  // Simpan string multi-baris ke 1 kolom: 'route_details'
-  // (Kirim sebagai FormData supaya kompatibel dengan Apps Script existing)
+  /* =========================================================
+     🔑 KUNCI: Override 'jemput' & 'antar' dengan string multi-baris
+     ========================================================= */
   const payloadForm = new FormData(this);
-  payloadForm.set('route_details', routeDetails);
-
-  // Hapus field individual biar gak dobel (opsional)
-  // payloadForm.delete('jemput');
-  // payloadForm.delete('antar');
+  payloadForm.set('jemput', jemputStr);   // ← field lama, isi baru multi-baris
+  payloadForm.set('antar',  antarStr);    // ← field lama, isi baru multi-baris
 
   try {
     await fetch(SCRIPT_URL, { method: "POST", body: payloadForm });
@@ -603,7 +568,7 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
     console.warn(err);
   }
 
-  /* ========== TEMPLATE (TANPA ADMIN) ========== */
+  /* ========== TEMPLATE ========== */
   const template = `
 🟦 ORDER MASUK
 
@@ -613,7 +578,8 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
 📱 https://wa.me/${data.hp}?text=${encodeURIComponent(`Hai Kak, dengan ${data.agent || "-"} Agent Suruhboy disini`)}
 📝 Deskripsi: ${data.deskripsi || "-"}
 
-${routeDetails}
+${jemputStr || "-"}
+${antarStr ? "\n" + antarStr : ""}
 
 🧑‍💼 Agent: ${data.agent || "-"}
   `.trim();
@@ -623,12 +589,11 @@ ${routeDetails}
   document.getElementById("chatBtn").href = "https://chat.whatsapp.com/DlIfRxaICuRCXc1ZndEDTc";
   document.getElementById("resultContainer").scrollIntoView({ behavior: "smooth" });
 
-  // Reset form
+  // Reset
   this.reset();
   agentInputEl.value = "";
   agentHiddenEl.value = "";
 
-  // Reset semua field titik → sisakan 1 di tiap grup
   document.getElementById('pickupList').innerHTML = '';
   document.getElementById('dropoffList').innerHTML = '';
   addField('pickup');
