@@ -202,6 +202,19 @@
       z-index: 1000;
     }
     .agent-dropdown-list.show { display: block; }
+
+    /* Hint kecil di bawah field nama saat autofill */
+    .autofill-hint {
+      font-size: 11px;
+      color: #166534;
+      background: #f0fdf4;
+      border: 1px solid #bbf7d0;
+      padding: 4px 8px;
+      border-radius: 6px;
+      margin-top: 4px;
+      display: none;
+    }
+    .autofill-hint.show { display: inline-block; }
   </style>
 </head>
 <body>
@@ -220,7 +233,8 @@
       • <strong>1 titik</strong> → tampil <code>📍Jemput : Monas</code><br>
       • <strong>≥ 2 titik</strong> → tampil list bernomor<br>
       • 🚗 Klik <strong>Hitung Ongkir</strong> untuk auto-isi biaya dari jarak<br>
-      • 🧑‍💼 <strong>Agent juga bisa multi</strong> — 1 agent = 1 baris di database
+      • 🧑‍💼 <strong>Agent multi</strong> — 1 agent = 1 baris di database<br>
+      • 👤 <strong>Nama otomatis terisi</strong> kalau nomor HP pernah order
     </div>
 
     <form id="orderForm">
@@ -237,7 +251,8 @@
       <input name="kapan" type="date" required>
 
       <label>Nama</label>
-      <input name="nama" required>
+      <input name="nama" required id="namaInput">
+      <span class="autofill-hint" id="autofillHint">✅ Nama terisi otomatis dari riwayat order. Bisa diubah manual.</span>
 
       <label>No HP</label>
       <input name="hp" required id="hp">
@@ -366,9 +381,89 @@ async function mirrorAgentsFromSheet() {
       if (input) renderAgentDropdown(input, listEl);
     });
   } catch (error) {
-    console.error("❌ Gagal mirroring:", error);
+    console.error("❌ Gagal mirroring agent:", error);
     agentList = ["Agung", "Agus", "Aryo", "Awa", "Bagus", "Diar", "Lutfi Majid", "Malek", "Mbak Yuni", "Nia", "Panji", "Restu", "Akhmad Rifki", "Yosi", "Yusuf", "Ilham", "Barkah", "Mukhlis", "Kharisma", "Ardi", "Acil", "Defita", "Fajar", "Ichsan", "Reno Chandra", "Putri Utami", "Arif Ahmadi", "Hana", "Indah Rahayu", "Andang Setyo", "Bomar Kalis", "Aji Riskiyanto", "Lis"];
   }
+}
+
+/* =========================================================
+   MIRRORING CUSTOMER DARI SHEET "Form Responses 1"
+   =========================================================
+   Sheet ID  : 1RnWNJvpeQtG6Sdx9EiUdE2E4D0n5mvZM-Q90P3pmf8Q
+   Sheet     : Form Responses 1
+   GID       : 0
+   Kolom D   : Nama
+   Kolom E   : No HP
+   Baris 1   : header (skip)
+   ========================================================= */
+const CUSTOMER_SHEET_ID = "1RnWNJvpeQtG6Sdx9EiUdE2E4D0n5mvZM-Q90P3pmf8Q";
+const CUSTOMER_SHEET_NAME = "Form Responses 1";
+const CUSTOMER_GID = "0";
+
+const CUSTOMER_API_URL = `https://docs.google.com/spreadsheets/d/${CUSTOMER_SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(CUSTOMER_SHEET_NAME)}&gid=${CUSTOMER_GID}`;
+
+// Map: HP (normalized) → nama (dari data paling atas yang match)
+let customerLookup = new Map();
+
+async function mirrorCustomersFromSheet() {
+  try {
+    console.log("🔄 Mirroring customer data dari Form Responses 1...");
+    const response = await fetch(CUSTOMER_API_URL, { cache: "no-store" });
+    const text = await response.text();
+    const jsonData = JSON.parse(text.substring(47).slice(0, -2));
+    const rows = jsonData.table.rows;
+
+    customerLookup.clear();
+
+    // Skip baris pertama (header)
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      if (!row || !row.c) continue;
+
+      const namaCell = row.c[3]; // kolom D
+      const hpCell   = row.c[4]; // kolom E
+
+      const nama = namaCell && namaCell.v ? String(namaCell.v).trim() : '';
+      const hp   = hpCell && hpCell.v ? normalizePhone(String(hpCell.v)) : '';
+
+      if (!nama || !hp) continue;
+
+      // Loop dari ATAS → cuma simpan yang pertama kali ketemu
+      // (biar data paling atas yang menang)
+      if (!customerLookup.has(hp)) {
+        customerLookup.set(hp, nama);
+      }
+    }
+
+    console.log(`✅ Mirroring customer sukses! ${customerLookup.size} nomor unik dimuat`);
+  } catch (err) {
+    console.error("❌ Gagal mirroring customer:", err);
+  }
+}
+
+/**
+ * Normalisasi nomor HP:
+ * - Hapus non-digit
+ * - "0..."  → "62..."
+ * - "8..."  → "62..."
+ * - "62..." → biarkan
+ */
+function normalizePhone(raw) {
+  let v = String(raw).replace(/\D/g, '');
+  if (v.startsWith('62')) return v;
+  if (v.startsWith('0'))  return '62' + v.slice(1);
+  if (v.startsWith('8'))  return '62' + v;
+  return v;
+}
+
+/**
+ * Cari nama berdasarkan nomor HP.
+ * Return string nama atau null kalau tidak ketemu.
+ */
+function findNameByPhone(phone) {
+  if (!phone) return null;
+  const normalized = normalizePhone(phone);
+  return customerLookup.get(normalized) || null;
 }
 
 /* =========================================================
@@ -823,13 +918,47 @@ function showDistanceError(msg) {
 }
 
 /* =========================================================
-   FORMAT HP
+   HP INPUT + AUTO-FILL NAMA
    ========================================================= */
-const hpInput = document.getElementById("hp");
+const hpInput   = document.getElementById("hp");
+const namaInput = document.getElementById("namaInput");
+const autofillHint = document.getElementById("autofillHint");
+
+let namaLastAutoFilled = '';
+
 hpInput?.addEventListener("input", function () {
+  // 1) Format HP: digit-only, diawali 62
   let v = this.value.replace(/\D/g, "");
   if (!v.startsWith("62")) v = "62" + v.replace(/^0+/, "");
   this.value = v;
+
+  // 2) Cari nama otomatis
+  const foundName = findNameByPhone(this.value);
+  if (foundName) {
+    // Isi kalau field nama kosong ATAU masih hasil autofill sebelumnya
+    if (!namaInput.value.trim() || namaInput.value === namaLastAutoFilled) {
+      namaInput.value = foundName;
+      namaLastAutoFilled = foundName;
+
+      // Highlight & tampilkan hint
+      namaInput.style.transition = 'background 0.3s';
+      namaInput.style.background = '#fef3c7';
+      setTimeout(() => { namaInput.style.background = ''; }, 1200);
+
+      if (autofillHint) {
+        autofillHint.textContent = `✅ Nama terisi otomatis dari riwayat order ("${foundName}"). Bisa diubah manual.`;
+        autofillHint.classList.add('show');
+        setTimeout(() => autofillHint.classList.remove('show'), 3000);
+      }
+    }
+  }
+});
+
+// Kalau user edit manual → batalkan tracking autofill
+namaInput?.addEventListener('input', () => {
+  if (namaInput.value !== namaLastAutoFilled) {
+    namaLastAutoFilled = null;
+  }
 });
 
 /* =========================================================
@@ -878,14 +1007,12 @@ document.getElementById("orderForm")?.addEventListener("submit", async function 
   try {
     await Promise.all(agents.map(agentName => {
       const payloadForm = new FormData();
-      // Copy semua field form
       for (const [key, value] of form.entries()) {
         payloadForm.set(key, value);
       }
-      // Override 3 field penting
       payloadForm.set('jemput', jemputStr);
       payloadForm.set('antar',  antarStr);
-      payloadForm.set('agent',  agentName); // ← 1 agent per request
+      payloadForm.set('agent',  agentName);
 
       return fetch(SCRIPT_URL, { method: "POST", body: payloadForm });
     }));
@@ -917,6 +1044,8 @@ ${routeBlock}
 
   // Reset
   this.reset();
+  namaLastAutoFilled = '';
+  autofillHint?.classList.remove('show');
 
   document.getElementById('pickupList').innerHTML = '';
   document.getElementById('dropoffList').innerHTML = '';
@@ -963,6 +1092,7 @@ addField('dropoff');
 addAgentField();
 
 mirrorAgentsFromSheet();
+mirrorCustomersFromSheet();
 </script>
 
 </body>
